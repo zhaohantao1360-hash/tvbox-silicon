@@ -1360,9 +1360,27 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             items.append(Self.subtitleFilesMenu(external, ownSubtitles: ownSubtitles, secondaryTracks: secondarySubtitleTracks,
                                                secondaryTrack: secondarySubtitleTrack, chooseSecondary: chooseSecondarySubtitleTrack, presenter: controller))
         }
-        items.append(UIAction(title: L10n.text("Subtitle Settings"), image: UIImage(systemName: "textformat.size")) { [weak controller] _ in
-            if let controller { Self.present(UIHostingController(rootView: SubtitleSettingsSheet()), over: controller) }
-        })
+        // The size is the thing adjusted mid-video: it used to open the whole settings page over the player
+        // (#3734), covering the video and reading as playback interrupted. It now adjusts in place, like
+        // Danmaku's Text Size submenu, and the playing video takes it at once (`SubtitleStyle.changed`);
+        // the full settings page stays one tap away inside for colour, position and the rest.
+        let subtitleSize = SubtitleStyle.load().size
+        let subtitleSizeOptions = [3.0, 4, 5, 6, 7].contains(where: { abs($0 - subtitleSize) < 0.001 })
+            ? [3.0, 4, 5, 6, 7] : [3.0, 4, 5, 6, 7, subtitleSize].sorted()
+        let subtitleSizeActions = subtitleSizeOptions.map { option in
+            UIAction(title: (option / 5).formatted(.percent.precision(.fractionLength(0))),
+                     state: abs(option - subtitleSize) < 0.001 ? .on : .off) { _ in
+                var style = SubtitleStyle.load()
+                style.size = option
+                style.save()
+            }
+        }
+        items.append(UIMenu(title: L10n.text("Subtitles"), image: UIImage(systemName: "captions.bubble"), children: [
+            UIMenu(title: L10n.text("Text Size"), image: UIImage(systemName: "textformat.size"), children: subtitleSizeActions),
+            UIAction(title: L10n.text("Subtitle Settings"), image: UIImage(systemName: "textformat.size")) { [weak controller] _ in
+                if let controller { Self.present(UIHostingController(rootView: SubtitleSettingsSheet()), over: controller) }
+            },
+        ]))
         let skipSource = skipSource
         let skips = skip.map { [UIAction(title: $0.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), image: UIImage(systemName: "forward.fill")) { _ in skipSource() }] } ?? []
         if controller.contextualActions.map(\.title) != skips.map(\.title) { controller.contextualActions = skips }
